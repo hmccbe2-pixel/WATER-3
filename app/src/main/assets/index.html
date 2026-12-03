@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06161d">
+<title>Water Controller</title>
+<style>
+:root{
+  --bg:#06161d; --bg2:#0a2430; --panel:#0d2b38; --edge:#1d4455; --text:#e8f4f8; --dim:#80a5b4;
+  --water:#35c2f0; --water2:#1779a8; --run:#b6f26a; --warn:#ffb84d; --bad:#ff6b5e; --glass:rgba(13,43,56,.82);
+}
+@media (prefers-color-scheme: light){
+  :root{--bg:#e6f2f6; --bg2:#d5e8ef; --panel:#ffffff; --edge:#b9d4de; --text:#0f2f3c; --dim:#557987;
+    --water:#14a5dc; --water2:#0d6b96; --run:#4a9e0e; --warn:#c77a00; --bad:#d6382b; --glass:rgba(255,255,255,.85);}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.4 "Google Sans",Roboto,system-ui,sans-serif;
+  padding:calc(env(safe-area-inset-top,0px) + 8px) 16px calc(env(safe-area-inset-bottom,0px) + 88px);
+  max-width:560px;margin-inline:auto;min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--water);outline-offset:3px}
+.num{font-variant-numeric:tabular-nums}
+
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 0 4px}
+h1{font-size:1.15rem;font-weight:600;margin:0;letter-spacing:.2px}
+.chip{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--edge);font-size:.85rem}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+.chip.connected .dot{background:var(--run);box-shadow:0 0 8px var(--run)}
+.chip.connecting .dot{background:var(--warn);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+
+.tab{display:none}.tab.on{display:block}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;
+  padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--glass);backdrop-filter:blur(14px);border-top:1px solid var(--edge)}
+nav div{display:flex;width:100%;max-width:528px}
+nav button{flex:1;background:none;border:0;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--dim);font-size:.75rem}
+nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--water)}
+
+.connect{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:14px;margin:8px 0 4px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.connect p{margin:0;font-size:.88rem;color:var(--dim)}
+.btn{border:0;border-radius:12px;padding:12px 16px;background:var(--water);color:#032230;font-weight:700}
+.btn.ghost{background:transparent;border:1px solid var(--edge);color:var(--text);font-weight:500}
+.btn.bad{background:transparent;border:1px solid var(--bad);color:var(--bad);font-weight:500}
+.btn[disabled]{opacity:.45}
+.warnbox{background:rgba(255,184,77,.12);border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:.85rem;margin:8px 0}
+
+.hero{position:relative;margin:6px -8px 0;padding:6px 0 0;background:radial-gradient(circle at 62% 55%,rgba(53,194,240,.18),transparent 62%);transition:opacity .4s}
+.offline .hero{opacity:.55}
+.hero svg{display:block;width:100%;height:auto;max-height:52vh}
+.tankbody{fill:rgba(255,255,255,.04);stroke:var(--edge);stroke-width:3}
+.pipe{fill:none;stroke:var(--edge);stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+.pipeflow{fill:none;stroke:var(--dim);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.run .pipeflow{stroke:var(--run);opacity:1;stroke-dasharray:7 9;animation:flow .7s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-16}}
+.pumpbody{fill:var(--panel);stroke:var(--edge);stroke-width:4}
+.run .pumpbody{stroke:var(--run)}
+#imp{transform-box:fill-box;transform-origin:50% 50%;fill:var(--dim)}
+.run #imp{fill:var(--run);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#water{transition:transform 1.6s cubic-bezier(.3,.7,.2,1)}
+.w1{animation:wave 5s linear infinite}.w2{animation:wave 8s linear infinite reverse}
+@keyframes wave{to{transform:translateX(-170px)}}
+.probe{stroke:var(--dim);stroke-width:4;stroke-linecap:round}
+.tip{fill:var(--bg);stroke:var(--dim);stroke-width:3}
+.wet .tip{fill:#fff;stroke:var(--water)}
+.tiplabel{fill:var(--dim);font-size:11px}
+#stream{stroke:var(--water);stroke-width:4;stroke-dasharray:5 7;opacity:0;stroke-linecap:round}
+.run #stream{opacity:.9;animation:flow .5s linear infinite}
+
+.levelrow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:6px}
+.k{color:var(--dim);font-size:.8rem}
+.v{font-size:1.9rem;font-weight:300;line-height:1.1}
+.v.small{font-size:1.2rem;font-weight:500}
+.sub{color:var(--dim);font-size:.82rem;margin-top:2px}
+
+.runcard{margin-top:16px;padding:16px;border-radius:18px;background:var(--panel);border:1px solid var(--edge)}
+.runcard .clock{font-size:3.3rem;font-weight:200;line-height:1;margin:4px 0}
+.runcard.on{border-color:var(--run)}
+.runcard.on .clock{color:var(--run)}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;border-top:1px solid var(--edge)}
+.stats div{padding:12px 0;border-bottom:1px solid var(--edge)}
+.stats div+div{padding-left:12px;border-left:1px solid var(--edge)}
+.stats b{display:block;font-size:1.25rem;font-weight:500}
+
+h2{font-size:.95rem;font-weight:600;margin:22px 0 8px}
+.ev{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--edge);font-size:.9rem}
+.ev small{color:var(--dim)}
+.empty{color:var(--dim);padding:24px 8px;text-align:center;font-size:.9rem}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tile{padding:12px;border-radius:14px;background:var(--panel);border:1px solid var(--edge)}
+.tile b{display:block;font-size:1.4rem;font-weight:400}
+.chart{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.bar{display:flex;flex-direction:column;height:210px;min-width:34px;flex:1;text-align:center;font-size:.7rem;color:var(--dim)}
+.track{flex:1;display:flex;align-items:flex-end}
+.track i{display:block;width:100%;border-radius:7px 7px 2px 2px;background:linear-gradient(var(--water),var(--water2))}
+.bar b{color:var(--text);font-weight:600;font-size:.74rem;margin-top:5px}
+.hbar{display:grid;grid-template-columns:64px 1fr 66px;gap:10px;align-items:center;padding:6px 0;font-size:.85rem}
+.hbar .t{height:14px;border-radius:7px;background:var(--bg2);overflow:hidden}
+.hbar .t i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,var(--water2),var(--water))}
+.hbar span:last-child{text-align:right}
+.run-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--edge);font-size:.9rem}
+.run-row small{color:var(--dim);display:block}
+.badge{padding:4px 10px;border-radius:99px;background:var(--bg2);font-weight:600}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--edge);border-radius:14px;overflow:hidden;margin:8px 0}
+.seg button{padding:13px;background:var(--panel);border:0;color:var(--dim)}
+.seg button.on{background:var(--water);color:#032230;font-weight:700}
+.big{width:100%;padding:20px;border-radius:18px;border:2px solid var(--edge);background:var(--panel);font-size:1.15rem;font-weight:600;margin:6px 0}
+.big.on{border-color:var(--run);color:var(--run)}
+.big[disabled]{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row .btn{flex:1 1 140px}
+.note{color:var(--dim);font-size:.82rem;margin:4px 0 10px}
+label.chk{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:.9rem}
+details{margin-top:18px}summary{color:var(--dim);font-size:.85rem}
+pre{white-space:pre-wrap;word-break:break-word;font:.72rem/1.4 monospace;max-height:220px;overflow:auto;background:var(--bg2);padding:10px;border-radius:10px}
+
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);transform:translate(-50%,20px);background:var(--text);color:var(--bg);
+  padding:10px 16px;border-radius:99px;font-size:.88rem;opacity:0;pointer-events:none;transition:.3s;max-width:88vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#picker{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:20}
+#picker.show{display:flex}
+#picker .sheet{background:var(--panel);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px);border:1px solid var(--edge);max-height:80vh;overflow:auto}
+#picker .dev{display:block;width:100%;text-align:left;padding:14px;margin:6px 0;border-radius:12px;background:var(--bg2);border:1px solid var(--edge)}
+.cbtns{display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.errbox{border:1px solid var(--bad);background:rgba(255,107,94,.1);border-radius:16px;padding:14px;margin:8px 0}
+.errbox[hidden]{display:none}
+.errbox h3{margin:0 0 6px;font-size:1rem;color:var(--bad)}
+.errbox p{margin:0 0 8px;font-size:.88rem}
+.errbox .detail{font:.72rem/1.4 monospace;white-space:pre-wrap;word-break:break-word;background:var(--bg2);padding:8px;border-radius:8px;margin:0 0 10px;color:var(--dim)}
+
+/* ---- v2 scene + controls ---- */
+.earth{fill:rgba(140,100,60,.16)}
+.groundline{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:4 5;opacity:.6}
+.svglabel{fill:var(--dim);font-size:11px}
+.run .motorlabel{fill:var(--run)}
+.sump{fill:rgba(255,255,255,.04);stroke:var(--edge);stroke-width:3}
+.leg{stroke:var(--edge);stroke-width:5;stroke-linecap:round}
+.pipewater{fill:none;stroke:var(--water);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .6s}
+.run .pipewater{opacity:.45}
+.run .pipeflow{stroke:#eaf9ff}
+.hero{margin:0 -8px}
+.hero svg{max-height:40vh;margin-inline:auto}
+.levelrow .v{font-size:1.5rem}
+.levelrow{margin-top:2px}
+.seg{margin:10px 0 0}
+.seg button{display:flex;align-items:center;justify-content:center;gap:8px}
+.seg button[disabled]{opacity:.45}
+.modehint{color:var(--dim);font-size:.78rem;margin:5px 2px 0;text-align:center;min-height:1.1em}
+.live-grid{display:grid;grid-template-columns:1fr 104px;gap:10px;margin-top:10px;align-items:stretch}
+.live-grid .runcard{margin:0;padding:12px 14px;display:flex;flex-direction:column;justify-content:center}
+.live-grid .runcard .clock{font-size:2.3rem}
+.pbtn{border-radius:20px;border:2px solid var(--edge);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:.9rem;min-height:104px;transition:background .2s,border-color .2s}
+.pbtn svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+.pbtn.on{background:var(--run);color:#0c2400;border-color:var(--run)}
+.pbtn.busy{border-color:var(--warn);color:var(--warn);background:var(--panel)}
+.pbtn.dim{opacity:.55}
+.pbtn[disabled]{opacity:.45}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:rot .8s linear infinite}
+.pbtn .spin{width:32px;height:32px;border-width:4px}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:rot 1.6s linear infinite!important}}
+.flowcard{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:14px}
+.flowcard .row{margin:6px 0}
+.flowcard .k{display:block;margin-top:8px}
+.flowcard input{flex:1 1 120px;min-width:0;font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--edge);border-radius:12px;padding:12px}
+.flowcard input:focus{outline:2px solid var(--water)}
+.hbar{grid-template-columns:56px 1fr 92px}
+.hbar small{display:block;color:var(--dim);font-size:.72rem}
+.run-row .r{text-align:right}
+.run-row .r small{margin-top:3px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Water Controller</h1>
+  <div class="chip" id="chip"><span class="dot"></span><span id="chipTxt">Offline</span></div>
+</header>
+
+<div id="supportMsg"></div>
+
+<section class="tab on" id="tab-live">
+  <div class="connect" id="connectCard">
+    <p id="hint">Controller not connected.</p>
+    <div class="cbtns"><button class="btn" id="btnConnect">Connect</button><button class="btn ghost" id="btnPick">Choose HC-05</button></div>
+  </div>
+  <div class="errbox" id="errBox" hidden></div>
+
+  <div class="hero" id="hero">
+    <svg id="scene" viewBox="0 0 360 320" role="img" aria-label="Underground tank, motor and overhead tank">
+      <defs>
+        <clipPath id="tc"><rect x="216.5" y="21.5" width="127" height="167" rx="10.5"/></clipPath>
+        <clipPath id="sc"><rect x="15.5" y="223.5" width="147" height="77" rx="8.5"/></clipPath>
+      </defs>
+
+      <!-- ground -->
+      <rect class="earth" x="0" y="196" width="360" height="124"/>
+      <line class="groundline" x1="0" y1="196" x2="360" y2="196"/>
+
+      <!-- underground tank -->
+      <rect class="sump" x="14" y="222" width="150" height="80" rx="10"/>
+      <g clip-path="url(#sc)">
+        <rect x="0" y="240" width="200" height="80" fill="var(--water2)" opacity=".95"/>
+        <g transform="translate(0,240)">
+          <path class="w2" fill="var(--water)" opacity=".45" d="M-100 4 q42.5 -9 85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 V30 H-100Z"/>
+          <path class="w1" fill="var(--water)" d="M-100 0 q42.5 -9 85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 V30 H-100Z"/>
+        </g>
+      </g>
+      <text class="svglabel" x="89" y="316" text-anchor="middle">Underground tank</text>
+
+      <!-- pipes: underground tank -> motor -> overhead tank -->
+      <path class="pipe" d="M60 262 V176"/>
+      <path class="pipe" d="M60 124 V10 H280 V44"/>
+      <path class="pipewater" d="M60 262 V176"/>
+      <path class="pipewater" d="M60 124 V10 H280 V44"/>
+      <path class="pipeflow" d="M60 262 V176"/>
+      <path class="pipeflow" d="M60 124 V10 H280 V44"/>
+
+      <!-- overhead tank -->
+      <line class="leg" x1="232" y1="190" x2="232" y2="196"/>
+      <line class="leg" x1="328" y1="190" x2="328" y2="196"/>
+      <rect class="tankbody" x="215" y="20" width="130" height="170" rx="12"/>
+      <g clip-path="url(#tc)">
+        <g id="water" style="transform:translateY(190px)">
+          <rect x="100" y="6" width="400" height="300" fill="var(--water2)" opacity=".95"/>
+          <path class="w2" fill="var(--water)" opacity=".45" d="M100 4 q42.5 -12 85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 V30 H100Z"/>
+          <path class="w1" fill="var(--water)" d="M100 0 q42.5 -12 85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 t85 0 V30 H100Z"/>
+        </g>
+      </g>
+      <line id="stream" x1="280" y1="44" x2="280" y2="150"/>
+
+      <g id="pHigh"><line class="probe" x1="232" y1="22" x2="232" y2="32"/><circle class="tip" cx="232" cy="37" r="5"/><text class="tiplabel" x="241" y="41">High</text></g>
+      <g id="pLow"><line class="probe" x1="305" y1="22" x2="305" y2="106"/><circle class="tip" cx="305" cy="111" r="5"/><text class="tiplabel" x="314" y="115">Low</text></g>
+
+      <!-- motor -->
+      <circle class="pumpbody" cx="60" cy="150" r="24"/>
+      <g id="imp">
+        <path d="M60 150 L60 134 A16 16 0 0 1 74 142Z"/>
+        <path d="M60 150 L60 134 A16 16 0 0 1 74 142Z" transform="rotate(120 60 150)"/>
+        <path d="M60 150 L60 134 A16 16 0 0 1 74 142Z" transform="rotate(240 60 150)"/>
+      </g>
+      <text class="svglabel motorlabel" x="60" y="188" text-anchor="middle">Motor</text>
+    </svg>
+  </div>
+
+  <div class="levelrow">
+    <div><div class="k">Water level</div><div class="v" id="lvl">--</div><div class="sub" id="lvlSub">Waiting for data</div></div>
+    <div style="text-align:right"><div class="k">Pump</div><div class="v" id="pmp">--</div><div class="sub" id="modeTxt">Mode: --</div></div>
+  </div>
+
+  <div class="seg"><button id="modeAuto">Automatic</button><button id="modeMan">Manual</button></div>
+  <div class="modehint" id="modeNote"></div>
+
+  <div class="live-grid">
+    <div class="runcard" id="runcard">
+      <div class="k" id="runLabel">Pump</div>
+      <div class="clock num" id="runClock">--</div>
+      <div class="sub" id="runSub"></div>
+    </div>
+    <button class="pbtn" id="pumpBtn"><span id="pico"></span><span id="plbl">Start</span></button>
+  </div>
+
+  <div class="stats">
+    <div><span class="k">Runs today</span><b class="num" id="stRuns">--</b></div>
+    <div><span class="k">Pumped today</span><b class="num" id="stTotal">--</b></div>
+    <div><span class="k">Water today</span><b class="num" id="stWater">--</b></div>
+  </div>
+
+  <h2>Recent activity</h2>
+  <div id="events"></div>
+</section>
+
+<section class="tab" id="tab-history">
+  <div class="row" style="align-items:center;justify-content:space-between;margin-top:14px">
+    <div class="k" id="histAt">Not loaded</div>
+    <button class="btn ghost" id="btnHist" style="flex:0 0 auto">Refresh</button>
+  </div>
+  <div id="histBody"></div>
+</section>
+
+<section class="tab" id="tab-control">
+  <h2>Controller clock</h2>
+  <div class="row"><button class="btn ghost" id="syncClock">Set clock from this phone</button></div>
+
+  <h2>Connection</h2>
+  <div class="row">
+    <button class="btn ghost" id="reconnect">Reconnect</button>
+    <button class="btn ghost" id="forget">Change controller</button>
+  </div>
+  <label class="chk"><input type="checkbox" id="keepOn"> Keep screen on while connected</label>
+
+  <h2>Pump flow (for liters)</h2>
+  <div class="flowcard">
+    <label class="k" for="flowIn">Average flow, liters per minute</label>
+    <div class="row"><input id="flowIn" type="number" inputmode="decimal" min="1" max="1000" step="0.5"><button class="btn" id="flowSave">Save</button></div>
+    <p class="note" id="flowNote"></p>
+
+    <label class="k">Calibrate with a bucket test</label>
+    <div class="row inl"><input id="bkL" type="number" inputmode="decimal" placeholder="Liters, e.g. 20"><input id="bkS" type="number" inputmode="decimal" placeholder="Seconds, e.g. 40"></div>
+    <div class="row"><button class="btn ghost" id="bkCal">Calculate and save</button></div>
+
+    <label class="k">Or calibrate from the last run</label>
+    <div class="row inl"><input id="runL" type="number" inputmode="decimal" placeholder="Liters the tank gained"></div>
+    <div class="row"><button class="btn ghost" id="runCal">Calculate and save</button></div>
+    <p class="note">A typical 0.5 HP pump gives about 20 to 40 L/min. It drops as the tank gets higher or the pipe gets narrower. The liters shown in the app are estimates: pump running time times this flow.</p>
+  </div>
+
+  <h2>Memory</h2>
+  <div class="row"><button class="btn bad" id="clearLogs">Erase pump history</button></div>
+
+  <details><summary>Raw data from controller</summary><pre id="raw"></pre></details>
+</section>
+
+<div id="picker"><div class="sheet" id="sheet"></div></div>
+<div id="toast"></div>
+
+<nav><div>
+  <button class="on" data-tab="live"><svg viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>Live</button>
+  <button data-tab="history"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>History</button>
+  <button data-tab="control"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Control</button>
+</div></nav>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const LS = {
+  get(k,d){ try{ const v=JSON.parse(localStorage.getItem(k)); return v===null?d:v; }catch{ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} }
+};
+
+const S = { level:null, pump:null, mode:null, pumpSince:null, approx:false, seen:null, conn:"idle", name:"" };
+let hist   = LS.get("wc_hist", null);
+let events = LS.get("wc_events", []);
+const rawLines = [];
+
+function dur(sec){
+  sec = Math.round(sec);
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  if (h) return `${h}h ${pad(m)}m`;
+  if (m) return `${m}m ${pad(s)}s`;
+  return `${s}s`;
+}
+function clock(sec){
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+const shortT = t => t.replace(/^0/,"");
+function flow(){ const f = parseFloat(LS.get("wc_flow", 30)); return f > 0 ? f : 30; }
+function liters(sec){ return Math.round(sec/60*flow()); }
+function fmtL(sec){ return liters(sec).toLocaleString() + " L"; }
+function todaySecLive(){
+  if (!hist) return null;
+  let t = hist.todaySec;
+  if (S.pump === "RUNNING"){
+    if (hist.runningAtSnap && hist.totAt) t += (Date.now() - hist.totAt)/1000;
+    else if (S.pumpSince) t += (Date.now() - S.pumpSince)/1000;
+  }
+  return t;
+}
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.id); toast.id = setTimeout(()=>t.classList.remove("show"), 2600);
+}
+function buzz(p){ try{ navigator.vibrate && navigator.vibrate(p); }catch{} }
+function rawLog(l){ rawLines.push(l); if(rawLines.length>150) rawLines.shift(); $("raw").textContent = rawLines.join("\n"); }
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x===b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id==="tab-"+b.dataset.tab));
+  window.scrollTo(0,0);
+});
+
+/* ---------- live view ---------- */
+const TOP = 20, TH = 170, FR = {FULL:.92, LOW:.48, EMPTY:.08, ERROR:.6};
+const LVL = {
+  FULL:  {txt:"Full",  sub:"Both probes are under water", col:"var(--water)"},
+  LOW:   {txt:"Low",   sub:"Water covers the low probe only", col:"var(--warn)"},
+  EMPTY: {txt:"Empty", sub:"Water is below the low probe", col:"var(--bad)"},
+  ERROR: {txt:"Sensor fault", sub:"High probe wet but low probe dry. Check probes and wiring", col:"var(--bad)"}
+};
+function renderLive(){
+  const lv = S.level, running = S.pump === "RUNNING";
+  document.body.classList.toggle("offline", S.conn !== "connected");
+  $("scene").classList.toggle("run", running);
+
+  const f = FR[lv] ?? 0.04;
+  const y = TOP + TH*(1-f);
+  $("water").style.transform = `translateY(${y}px)`;
+  $("stream").setAttribute("y2", Math.max(50, y));
+  $("pHigh").classList.toggle("wet", lv==="FULL" || lv==="ERROR");
+  $("pLow").classList.toggle("wet", lv==="FULL" || lv==="LOW");
+
+  const L = LVL[lv];
+  $("lvl").textContent = L ? L.txt : "--";
+  $("lvl").style.color = L ? L.col : "";
+  $("lvlSub").textContent = L ? L.sub : (S.conn==="connected" ? "Waiting for data" : "No data yet");
+
+  $("pmp").textContent = S.pump ? (running ? "Running" : "Stopped") : "--";
+  $("pmp").style.color = running ? "var(--run)" : "";
+  $("modeTxt").textContent = "Mode: " + (S.mode ? S.mode.charAt(0)+S.mode.slice(1).toLowerCase() : "--");
+
+  $("stRuns").textContent  = hist ? hist.runsToday : "--";
+
+  tickRuntime(); renderEvents(); renderControl();
+}
+function tickRuntime(){
+  const card = $("runcard"), running = S.pump === "RUNNING";
+  card.classList.toggle("on", running);
+  const ts = todaySecLive();
+  $("stTotal").textContent = ts === null ? "--" : dur(ts);
+  $("stWater").textContent = ts === null ? "--" : fmtL(ts);
+  const md = S.mode === "MANUAL" ? "Manual" : "Auto";
+  if (running){
+    $("runLabel").textContent = "Pump running";
+    $("runClock").textContent = S.pumpSince ? clock(Math.floor((Date.now()-S.pumpSince)/1000)) : "--:--";
+    $("runSub").textContent = (S.approx ? "Counting since app connected" : "Started " + new Date(S.pumpSince).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})) + " \u00b7 " + md;
+  } else if (hist && hist.runs.length){
+    const r = hist.runs[0];
+    $("runLabel").textContent = "Last run";
+    $("runClock").textContent = dur(r.sec);
+    $("runSub").textContent = `${r.dd}/${r.mm}, ${shortT(r.on)} to ${shortT(r.off)}`;
+  } else {
+    $("runLabel").textContent = "Pump runtime";
+    $("runClock").textContent = "--";
+    $("runSub").textContent = S.conn==="connected" ? "No completed runs yet" : "Connect to load runs";
+  }
+}
+setInterval(tickRuntime, 1000);
+
+function renderEvents(){
+  const el = $("events");
+  if (!events.length){ el.innerHTML = `<div class="empty">Pump starts, stops and level changes appear here.</div>`; return; }
+  el.innerHTML = events.slice(0,8).map(e =>
+    `<div class="ev"><div>${e.label}<br><small>Level ${e.level.toLowerCase()}, pump ${e.pump.toLowerCase()}</small></div><small class="num">${e.time}</small></div>`).join("");
+}
+
+/* ---------- history view ---------- */
+function renderHistory(){
+  const el = $("histBody");
+  if (!hist){
+    $("histAt").textContent = "Not loaded";
+    el.innerHTML = `<div class="empty">Connect to the controller to load its pump history.</div>`;
+    return;
+  }
+  $("histAt").textContent = "Updated " + new Date(hist.at).toLocaleString([], {day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+  const runs = hist.runs;
+  const secs = runs.map(r=>r.sec);
+  const longest = secs.length ? Math.max(...secs) : 0;
+  const avg = secs.length ? secs.reduce((a,b)=>a+b,0)/secs.length : 0;
+
+  let html = `<div class="tiles">
+    <div class="tile"><span class="k">Water today</span><b class="num">${fmtL(hist.todaySec)}</b></div>
+    <div class="tile"><span class="k">Pumped today</span><b class="num">${dur(hist.todaySec)}</b></div>
+    <div class="tile"><span class="k">Runs today</span><b class="num">${hist.runsToday}</b></div>
+    <div class="tile"><span class="k">Water per run</span><b class="num">${avg?fmtL(avg):"--"}</b></div>
+    <div class="tile"><span class="k">Longest run</span><b class="num">${longest?dur(longest):"--"}</b></div>
+    <div class="tile"><span class="k">Average run</span><b class="num">${avg?dur(avg):"--"}</b></div></div>`;
+
+  if (!runs.length){ el.innerHTML = html + `<div class="empty">No completed runs saved yet.</div>`; return; }
+
+  const rec = runs.slice(0,30).reverse();
+  const max = Math.max(...rec.map(r=>r.sec), 60);
+  html += `<h2>How long each run lasted</h2><div class="chart" id="chartRuns">` + rec.map(r =>
+    `<div class="bar"><div class="track"><i style="height:${Math.max(3, r.sec/max*100)}%"></i></div>
+     <b class="num">${r.sec<60 ? r.sec+"s" : Math.round(r.sec/60)+"m"}</b><span>${r.dd}/${r.mm}</span></div>`).join("") + `</div>
+     <p class="note">Newest run is on the right. Swipe sideways to see older runs.</p>`;
+
+  const byDay = new Map();
+  for (const r of runs){ const k = `${r.dd}/${r.mm}`; byDay.set(k, (byDay.get(k)||0) + r.sec); }
+  const tk = hist.date ? hist.date.slice(0,5).replace("-","/") : null;
+  let days = [...byDay];
+  if (tk){ if (byDay.has(tk)) days = days.map(d => d[0]===tk ? [tk, hist.todaySec] : d); else days.unshift([tk, hist.todaySec]); }
+  days = days.slice(0,10);
+  const dmax = Math.max(...days.map(d=>d[1]), 60);
+  html += `<h2>Water pumped per day</h2>` + days.map(([k,v]) =>
+    `<div class="hbar"><span>${k===tk?"Today":k}</span><span class="t"><i style="width:${Math.max(2,v/dmax*100)}%"></i></span><span class="num">${fmtL(v)}<small>${dur(v)}</small></span></div>`).join("") +
+    `<p class="note">Estimated at ${flow()} L/min. Change this in Control. Built from the last ${runs.length} runs saved in the controller.</p>`;
+
+  html += `<h2>All saved runs</h2>` + runs.map(r =>
+    `<div class="run-row"><div>${r.dd}/${r.mm}<small>${shortT(r.on)} to ${shortT(r.off)}</small></div><div class="r"><span class="badge num">${dur(r.sec)}</span><small>${fmtL(r.sec)}</small></div></div>`).join("");
+  el.innerHTML = html;
+  const ch = $("chartRuns"); if (ch) ch.scrollLeft = ch.scrollWidth;
+}
+
+/* ---------- controls: mode + pump with "waiting" state ---------- */
+const POWER = '<svg viewBox="0 0 24 24"><path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
+let pend = null;   // {kind:"pump"|"mode", target, tm, polls}
+
+function startPending(kind, target){
+  clearPending(true);
+  const me = pend = {kind, target, tm:null, polls:[]};
+  me.tm = setTimeout(() => {
+    if (pend === me){ toast("No answer from the controller. Check the connection."); clearPending(); }
+  }, 10000);
+  // ask for status a few times so we notice the result even if no event is sent
+  [900, 2500, 5000].forEach(ms => me.polls.push(setTimeout(() => { if (pend === me) send("S"); }, ms)));
+  renderControl();
+}
+function clearPending(silent){
+  if (pend){ clearTimeout(pend.tm); pend.polls.forEach(clearTimeout); pend = null; }
+  if (!silent) renderControl();
+}
+function checkPending(){
+  if (!pend) return;
+  if (pend.kind === "pump" && S.pump === pend.target) clearPending();
+  else if (pend.kind === "mode" && S.mode === pend.target) clearPending();
+}
+function renderControl(){
+  const on = S.conn === "connected", running = S.pump === "RUNNING";
+  const mp = pend && pend.kind === "mode" ? pend.target : null;
+  const pp = pend && pend.kind === "pump";
+  const aOn = mp ? mp === "AUTOMATIC" : S.mode === "AUTOMATIC";
+  const mOn = mp ? mp === "MANUAL" : S.mode === "MANUAL";
+  const spin = '<i class="spin"></i>';
+
+  $("modeAuto").innerHTML = (mp === "AUTOMATIC" ? spin : "") + "Automatic";
+  $("modeMan").innerHTML  = (mp === "MANUAL" ? spin : "") + "Manual";
+  $("modeAuto").classList.toggle("on", aOn);
+  $("modeMan").classList.toggle("on", mOn);
+  $("modeAuto").disabled = $("modeMan").disabled = !on;
+  $("modeNote").textContent = mOn ? "Manual: the pump ignores the probes."
+    : aOn ? "Automatic: the pump follows the probes." : "";
+
+  const pb = $("pumpBtn");
+  pb.disabled = !on;
+  pb.classList.toggle("on", running && !pp);
+  pb.classList.toggle("busy", !!pp);
+  pb.classList.toggle("dim", !!pend && !pp);
+  $("pico").innerHTML = pp ? spin : POWER;
+  $("plbl").textContent = pp ? (pend.target === "RUNNING" ? "Starting..." : "Stopping...") : (running ? "Stop" : "Start");
+  ["syncClock","clearLogs"].forEach(i => $(i).disabled = !on);
+}
+
+/* ---------- parsing controller text ---------- */
+const EV_RE = /^\[(\d\d)-(\d\d) (\d\d:\d\d:\d\d) (AM|PM)\]\s*(.+?)\s*\|\s*MODE:(\w+)\s*\|\s*LEVEL:(.+?)\s*\|\s*PUMP:(\w+)/;
+const LOG_RE = /^LOG\s+(\d+)\s+\[(\d\d)\/(\d\d)\]\s+ON:\s*(\d\d:\d\d) (AM|PM)\s*->\s*OFF:\s*(\d\d:\d\d) (AM|PM)\s*\|\s*RUN:\s*(\d+)m (\d+)s/;
+let hb = null, hbTimer = null;
+
+function handleLine(line){
+  rawLog(line);
+  S.seen = Date.now();
+
+  const m = line.match(EV_RE);
+  if (m){ applyEvent(m); return; }
+
+  if (line.startsWith("=== TODAY")){ hb = {date:"", runsToday:0, todaySec:0, runs:[], expect:null}; armHist(); return; }
+  if (hb){
+    let x;
+    if ((x = line.match(/^DATE:\s*(\d\d-\d\d-\d{4})/))) hb.date = x[1];
+    else if ((x = line.match(/^TOTAL RUNS TODAY:\s*(\d+)/))) hb.runsToday = +x[1];
+    else if ((x = line.match(/^TOTAL RUNTIME TODAY:\s*(\d+)h (\d+)m (\d+)s/))){ hb.todaySec = +x[1]*3600 + +x[2]*60 + +x[3]; hb.totAt = Date.now(); }
+    else if ((x = line.match(/^=== SAVED LOGS \((\d+)/))) hb.expect = +x[1];
+    else if (/^NO COMPLETED RUNS/.test(line)){ finishHist(); return; }
+    else if ((x = line.match(LOG_RE))){
+      hb.runs.push({dd:x[2], mm:x[3], on:`${x[4]} ${x[5]}`, off:`${x[6]} ${x[7]}`, sec:(+x[8])*60 + (+x[9])});
+      if (hb.expect !== null && hb.runs.length >= hb.expect){ finishHist(); return; }
+    }
+    armHist();
+    return;
+  }
+  if (/CLEARED/.test(line)){ hist = null; LS.set("wc_hist", null); toast("History erased"); send("H"); renderLive(); renderHistory(); }
+  else if (/CLOCK/.test(line)) toast("Clock updated");
+}
+function armHist(){ clearTimeout(hbTimer); hbTimer = setTimeout(finishHist, 1200); }
+function finishHist(){
+  clearTimeout(hbTimer);
+  if (!hb) return;
+  hist = {...hb, at: Date.now()}; delete hist.expect; hb = null;
+  hist.runningAtSnap = S.pump === "RUNNING";
+  LS.set("wc_hist", hist);
+  // The controller's "total runtime today" already includes the run in progress,
+  // so subtract today's finished runs to get the exact time the pump has been on.
+  if (S.pump === "RUNNING" && S.approx && hist.date && hist.totAt){
+    const [dd, mm] = hist.date.split("-");
+    const todays = hist.runs.filter(r => r.dd === dd && r.mm === mm);
+    if (todays.length === hist.runsToday){
+      const el = hist.todaySec - todays.reduce((a, r) => a + r.sec, 0);
+      if (el >= 0 && el < 86400){ S.pumpSince = hist.totAt - el*1000; S.approx = false; }
+    }
+  }
+  renderHistory(); renderLive();
+}
+
+const pretty = s => { s = s.toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+let prevLevel = null;
+function applyEvent(m){
+  const label = m[5].trim(), mode = m[6].toUpperCase(), level = m[7].trim().toUpperCase(), pump = m[8].toUpperCase();
+  const wasRunning = S.pump === "RUNNING";
+  S.mode = mode; S.level = level; S.pump = pump;
+
+  if (pump === "RUNNING" && !wasRunning){
+    S.pumpSince = Date.now();
+    S.approx = !/PUMP STARTED/i.test(label);
+  }
+  if (wasRunning && pump !== "RUNNING" && hist && S.pumpSince){
+    const add = hist.runningAtSnap && hist.totAt ? (Date.now() - hist.totAt)/1000 : (Date.now() - S.pumpSince)/1000;
+    hist.todaySec += add; hist.runsToday += 1; hist.runningAtSnap = false;
+  }
+  if (pump !== "RUNNING"){ S.pumpSince = null; S.approx = false; }
+
+  if (/PUMP STARTED/i.test(label)){ toast("Pump started"); buzz(80); }
+  else if (/PUMP STOPPED/i.test(label)){ toast("Pump stopped"); buzz([60,60,60]); setTimeout(()=>send("H"), 1800); }
+  else if (/LEVEL CHANGED/i.test(label) && prevLevel !== level){ toast("Tank level: " + pretty(level)); buzz(120); }
+  else if (/SYSTEM BOOT/i.test(label)) toast("Controller restarted");
+  prevLevel = level;
+
+  if (!/STATUS CHECK/i.test(label)){
+    events.unshift({label: pretty(label), level, pump, time: m[3].slice(0,5).replace(/^0/,"") + " " + m[4]});
+    events = events.slice(0,40); LS.set("wc_events", events);
+  }
+  LS.set("wc_last", {level, pump, mode, at: Date.now()});
+  checkPending();
+  renderLive();
+}
+
+/* ---------- Bluetooth Classic through the Android app ---------- */
+const NB = window.AndroidBT;
+let buf = "", wasConnected = false;
+
+function keepAwake(){
+  const on = $("keepOn").checked && S.conn === "connected";
+  if (NB && NB.keepAwake) NB.keepAwake(on);
+}
+function setConn(state, name){
+  S.conn = state; if (name) S.name = name;
+  const saved = LS.get("wc_dev", null);
+  $("chip").className = "chip " + state;
+  $("chipTxt").textContent = state==="connected" ? (S.name||"Connected") : state==="connecting" ? "Connecting" : "Offline";
+  $("connectCard").style.display = state==="connected" ? "none" : "flex";
+  $("btnConnect").textContent = saved ? "Reconnect" : "Choose controller";
+  $("hint").textContent = state==="connecting" ? "Looking for your controller. Stay close to it."
+    : saved ? "Controller not connected. Retrying automatically." : "Pick your paired HC-05 to begin.";
+  keepAwake();
+  renderErr();
+  renderLive(); renderHistory();
+}
+window.onBtState = (state, name) => {
+  const was = wasConnected;
+  if (state === "connected"){
+    wasConnected = true; buf = ""; S.err = null;
+    setConn(state, name);
+    toast("Connected");
+    setTimeout(()=>send("S"), 600);
+    setTimeout(()=>send("H"), 1400);
+  } else {
+    if (was && state === "idle") toast("Controller disconnected");
+    wasConnected = false;
+    clearPending(true);
+    setConn(state);
+  }
+};
+window.onBtData = txt => {
+  buf += txt;
+  let i;
+  while ((i = buf.search(/[\r\n]/)) >= 0){
+    const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
+    if (line) handleLine(line);
+  }
+};
+function send(cmd){
+  if (!NB || S.conn !== "connected"){ toast("Not connected"); return Promise.resolve(); }
+  NB.send(cmd + "\n");
+  rawLog("> " + cmd);
+  return new Promise(r => setTimeout(r, 60));
+}
+
+/* device picker */
+function closePicker(){ $("picker").classList.remove("show"); }
+function openPicker(){
+  let list = [];
+  const hasPerm = NB.hasPermission();
+  try{ list = JSON.parse(NB.getPaired()); }catch{}
+  list.sort((a,b) => (/hc|bt|ble/i.test(b.name)) - (/hc|bt|ble/i.test(a.name)));
+  const sh = $("sheet"); sh.innerHTML = "";
+  const h = document.createElement("h2"); h.style.marginTop = "0"; h.textContent = "Choose your controller"; sh.appendChild(h);
+  if (!hasPerm){
+    const p = document.createElement("p"); p.className = "note";
+    p.textContent = "Allow the Nearby devices permission to see your paired devices.";
+    sh.appendChild(p);
+    const al = document.createElement("button"); al.className = "btn"; al.textContent = "Allow permission"; al.onclick = () => NB.requestPermission();
+    sh.appendChild(al);
+  } else if (!list.length){
+    const p = document.createElement("p"); p.className = "note";
+    p.textContent = "No paired devices found. Pair the HC-05 in Android Bluetooth settings (PIN 1234 or 0000), then come back here.";
+    sh.appendChild(p);
+  }
+  list.forEach(d => {
+    const b = document.createElement("button"); b.className = "dev";
+    b.textContent = d.name + "   " + d.address;
+    b.onclick = () => pickDev(d);
+    sh.appendChild(b);
+  });
+  const row = document.createElement("div"); row.className = "row";
+  const a = document.createElement("button"); a.className = "btn ghost"; a.textContent = "Bluetooth settings"; a.onclick = () => NB.openSettings();
+  const c = document.createElement("button"); c.className = "btn ghost"; c.textContent = "Close"; c.onclick = closePicker;
+  row.appendChild(a); row.appendChild(c); sh.appendChild(row);
+  $("picker").classList.add("show");
+}
+function pickDev(d){
+  LS.set("wc_dev", {address:d.address, name:d.name});
+  NB.setSaved(d.address);
+  closePicker();
+  setConn("connecting", d.name);
+  NB.connect(d.address);
+}
+
+function boot(){
+  if (!NB){
+    $("supportMsg").innerHTML = `<div class="warnbox">Bluetooth only works inside the Water Controller Android app.</div>`;
+    $("btnConnect").disabled = true; return;
+  }
+  setConn("idle");
+  const saved = NB.getSaved();
+  if (saved){
+    if (!LS.get("wc_dev", null)) LS.set("wc_dev", {address:saved});
+    setConn("connecting");
+    NB.connect(saved);
+  } else openPicker();
+}
+window.onBtPerm = () => { S.err = null; boot(); };
+
+const ERR = {
+  NO_PERMISSION: {t:"Bluetooth permission is off",
+    d:"Android is blocking the app from using Bluetooth. Tap Allow permission and choose Allow. If no question appears, open App settings, then Permissions, then Nearby devices, and choose Allow.",
+    b:[["Allow permission",()=>NB.requestPermission()],["App settings",()=>NB.openAppSettings()]]},
+  BT_OFF: {t:"Bluetooth is turned off", d:"Turn Bluetooth on. The app will connect by itself after that.",
+    b:[["Turn on Bluetooth",()=>NB.enableBluetooth()]]},
+  NO_BT: {t:"No Bluetooth found", d:"This phone does not report a Bluetooth adapter.", b:[]},
+  CONNECT_FAILED: {t:"Could not connect to the controller",
+    d:"1. Fully close Serial Bluetooth Terminal and any other Bluetooth app, because the HC-05 accepts one connection at a time.\n2. Check the controller has power and is within a few metres.\n3. Make sure the HC-05 is paired in Bluetooth settings.\n4. Tap Choose HC-05 and pick the right device.\nThe app keeps retrying every few seconds.",
+    b:[["Try again",()=>retryNow()],["Choose HC-05",()=>openPicker()],["Bluetooth settings",()=>NB.openSettings()]]}
+};
+function retryNow(){
+  const saved = LS.get("wc_dev", null);
+  if (saved && saved.address){ S.err = null; renderErr(); NB.connect(saved.address); } else openPicker();
+}
+window.onBtError = (code, detail, attempt) => { S.err = {code, detail, attempt}; renderErr(); };
+function renderErr(){
+  const box = $("errBox"), e = S.err;
+  if (!e || S.conn === "connected"){ box.hidden = true; return; }
+  const m = ERR[e.code] || ERR.CONNECT_FAILED;
+  box.innerHTML = "";
+  const h = document.createElement("h3"); h.textContent = m.t; box.appendChild(h);
+  const p = document.createElement("p"); p.style.whiteSpace = "pre-line"; p.textContent = m.d; box.appendChild(p);
+  if (e.detail){
+    const pre = document.createElement("div"); pre.className = "detail";
+    pre.textContent = "Attempt " + (e.attempt || 1) + " failed\n" + e.detail; box.appendChild(pre);
+  }
+  if (m.b.length){
+    const row = document.createElement("div"); row.className = "row";
+    m.b.forEach(([label, fn]) => { const b = document.createElement("button"); b.className = "btn ghost"; b.textContent = label; b.onclick = fn; row.appendChild(b); });
+    box.appendChild(row);
+  }
+  box.hidden = false;
+}
+
+$("keepOn").checked = LS.get("wc_awake", true);
+$("keepOn").onchange = e => { LS.set("wc_awake", e.target.checked); keepAwake(); };
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden){ keepAwake(); if (S.conn === "connected") send("S"); }
+});
+
+/* ---------- buttons ---------- */
+$("btnConnect").onclick = () => {
+  const saved = LS.get("wc_dev", null);
+  if (saved && saved.address) NB.connect(saved.address); else openPicker();
+};
+$("btnPick").onclick = () => openPicker();
+$("reconnect").onclick = () => {
+  const saved = LS.get("wc_dev", null);
+  if (!saved || !saved.address){ openPicker(); return; }
+  NB.disconnect();
+  setTimeout(() => NB.connect(saved.address), 600);
+};
+$("forget").onclick = () => {
+  NB.disconnect(); NB.setSaved(""); LS.set("wc_dev", null);
+  setConn("idle"); openPicker();
+};
+$("btnHist").onclick = () => send("H");
+function cmd(c, kind, target){
+  if (pend) return;
+  if (S.conn !== "connected"){ toast("Not connected"); return; }
+  startPending(kind, target);
+  send(c);
+}
+$("modeAuto").onclick = () => { if (S.mode !== "AUTOMATIC") cmd("A", "mode", "AUTOMATIC"); };
+$("modeMan").onclick  = () => { if (S.mode !== "MANUAL") cmd(S.pump === "RUNNING" ? "1" : "0", "mode", "MANUAL"); };
+$("pumpBtn").onclick  = () => {
+  if (pend) return;
+  if (S.pump === "RUNNING"){ cmd("0", "pump", "STOPPED"); return; }
+  if (S.level === "FULL" && !confirm("The tank is already full. Running the pump may overflow it. Continue?")) return;
+  cmd("1", "pump", "RUNNING");
+};
+$("syncClock").onclick = async () => {
+  const d = new Date();
+  await send(`T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`);
+  setTimeout(() => send(`D${pad(d.getDate())}-${pad(d.getMonth()+1)}-${d.getFullYear()}`), 900);
+};
+$("clearLogs").onclick = () => { if (confirm("Erase all saved pump runs from the controller?")) send("C"); };
+
+/* ---------- pump flow settings ---------- */
+function showFlow(){
+  $("flowIn").value = flow();
+  $("flowNote").textContent = `At ${flow()} L/min the pump moves about ${Math.round(flow()*60).toLocaleString()} liters per hour.`;
+}
+function setFlow(v){
+  v = Math.round(v*10)/10;
+  if (!(v > 0 && v <= 1000)){ toast("Enter a flow between 1 and 1000 L/min"); return false; }
+  LS.set("wc_flow", v); showFlow(); renderLive(); renderHistory(); toast("Flow saved: " + v + " L/min");
+  return true;
+}
+$("flowSave").onclick = () => setFlow(parseFloat($("flowIn").value));
+$("bkCal").onclick = () => {
+  const l = parseFloat($("bkL").value), t = parseFloat($("bkS").value);
+  if (!(l > 0 && t > 0)){ toast("Enter liters and seconds"); return; }
+  setFlow(l / t * 60);
+};
+$("runCal").onclick = () => {
+  const l = parseFloat($("runL").value);
+  if (!hist || !hist.runs.length){ toast("No finished run to use yet"); return; }
+  if (!(l > 0)){ toast("Enter the liters the tank gained"); return; }
+  setFlow(l / (hist.runs[0].sec / 60));
+};
+showFlow();
+
+/* ---------- init ---------- */
+const last = LS.get("wc_last", null);
+if (last){ S.level = last.level; S.pump = last.pump === "RUNNING" ? "STOPPED" : last.pump; S.mode = last.mode; S.seen = last.at; }
+renderLive(); renderHistory();
+boot();
+</script>
+</body>
+</html>
